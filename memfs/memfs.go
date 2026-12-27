@@ -421,7 +421,15 @@ func (s *MemFS) Remove(name string) error {
 		return os.ErrPermission
 	}
 
-	folder.removeChild(fs.Base(name))
+	if _, ok := folder.removeChild(fs.Base(name)); !ok {
+		return os.ErrNotExist
+	}
+
+	if !nHit.isDir && nHit.nodeId != 0 {
+		s.store.Delete(nHit.nodeId)
+		nHit.nodeId = 0
+		nHit.size = 0
+	}
 
 	return nil
 }
