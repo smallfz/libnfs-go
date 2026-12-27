@@ -21,5 +21,8 @@ jobs:
       with:
         go-version: '1.18'
 
+    - name: Vet
+      run: go vet ./...
+
     - name: Test
-      run: go test -v ./...
+      run: go test -race -v ./...
