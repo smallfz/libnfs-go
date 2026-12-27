@@ -12,7 +12,7 @@
 //
 //	func main() {
 //		mfs := memfs.NewMemFS()
-//		backend := memfs.NewBackend(mfs)
+//		backend := backend.New(func() fs.FS { return mfs }, auth.Null)
 //
 //		mfs.MkdirAll("/mount", os.FileMode(0755))
 //		mfs.MkdirAll("/test", os.FileMode(0755))
