@@ -106,8 +106,11 @@ func (f *memFile) Truncate() error {
 	if err := f.buff.Truncate(); err != nil {
 		return err
 	}
-	f.n.size = int64(f.buff.size())
-	log.Printf("  -- size after: %d", f.buff.size())
+	size := int64(f.buff.size())
+	f.s.lck.Lock()
+	f.n.size = size
+	f.s.lck.Unlock()
+	log.Printf("  -- size after: %d", size)
 	return nil
 }
 
@@ -124,6 +127,9 @@ func (f *memFile) Sync() error {
 
 func (f *memFile) Readdir(n int) ([]fs.FileInfo, error) {
 	if f.fi.IsDir() {
+		f.s.lck.RLock()
+		defer f.s.lck.RUnlock()
+
 		fiList := []fs.FileInfo{}
 		if f.n.children != nil {
 			for _, child := range f.n.children {

@@ -121,13 +121,13 @@ type MemFS struct {
 	attributes fs.Attributes
 
 	fileId uint64
-	lck    *sync.RWMutex
+	lck    sync.RWMutex
+	idLck  sync.Mutex
 }
 
 func NewMemFS() *MemFS {
 	store := NewStorage()
 	return &MemFS{
-		lck:   &sync.RWMutex{},
 		store: store,
 		root: &memFsNode{
 			id:    1000,
@@ -150,8 +150,8 @@ func NewMemFS() *MemFS {
 }
 
 func (s *MemFS) nextId() uint64 {
-	s.lck.Lock()
-	defer s.lck.Unlock()
+	s.idLck.Lock()
+	defer s.idLck.Unlock()
 
 	if s.fileId < 1000 {
 		s.fileId = 1000
@@ -184,6 +184,7 @@ func (s *MemFS) getFileInfo(n *memFsNode) *fileInfo {
 	}
 }
 
+// getNode must be called with s.lck held.
 func (s *MemFS) getNode(name string) (*memFsNode, bool) {
 	parts := fs.BreakAll(name)
 	if len(parts) <= 0 {
@@ -205,6 +206,9 @@ func (s *MemFS) findNodes(prefix string) []*memFsNode {
 }
 
 func (s *MemFS) writeNode(n *memFsNode, dat []byte) {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
 	log.Warnf("%T.writeNode(%s, %d bytes)", s, n.name, len(dat))
 	src := bytes.NewReader(dat)
 	src.Seek(0, io.SeekStart)
@@ -218,6 +222,7 @@ func (s *MemFS) writeNode(n *memFsNode, dat []byte) {
 	} else {
 		s.store.Update(n.nodeId, src)
 	}
+	n.aTime = time.Now()
 	n.mTime = time.Now()
 	n.cTime = time.Now()
 	n.size = int64(s.store.Size(n.nodeId))
@@ -230,6 +235,9 @@ func (s *MemFS) Open(name string) (fs.File, error) {
 }
 
 func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, error) {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
 	parts := fs.BreakAll(name)
 
 	autoCreate := (flag & os.O_CREATE) > 0
@@ -268,7 +276,6 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 			append: (flag & os.O_APPEND) > 0,
 		}
 		return newMemFile(s, n, flags, func(changed bool, dat []byte) {
-			n.aTime = time.Now()
 			s.writeNode(n, dat)
 		}), nil
 
@@ -298,17 +305,17 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 	}
 
 	return newMemFile(s, n, flags, func(changed bool, dat []byte) {
-		n.aTime = time.Now()
 		if !writing || !changed {
-			// log.Printf("MemFS.OpenFile: not with writing modes. discard writing.")
 			return
 		}
-		// log.Printf("MemFS.OpenFile: writing %d bytes.", len(dat))
 		s.writeNode(n, dat)
 	}), nil
 }
 
 func (s *MemFS) Stat(name string) (fs.FileInfo, error) {
+	s.lck.RLock()
+	defer s.lck.RUnlock()
+
 	n, found := s.getNode(name)
 	if !found {
 		return nil, os.ErrNotExist
@@ -317,6 +324,9 @@ func (s *MemFS) Stat(name string) (fs.FileInfo, error) {
 }
 
 func (s *MemFS) Chmod(name string, perm os.FileMode) error {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
 	n, found := s.getNode(name)
 	if !found {
 		return os.ErrNotExist
@@ -336,6 +346,9 @@ func (s *MemFS) Chmod(name string, perm os.FileMode) error {
 }
 
 func (s *MemFS) Rename(oldName, newName string) error {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
 	name := fs.Abs(oldName)
 	newName = fs.Abs(newName)
 
@@ -365,6 +378,9 @@ func (s *MemFS) Rename(oldName, newName string) error {
 }
 
 func (s *MemFS) Remove(name string) error {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
 	name = fs.Abs(name)
 
 	if name == fs.ROOT {
@@ -395,6 +411,13 @@ func (s *MemFS) Remove(name string) error {
 }
 
 func (s *MemFS) MkdirAll(name string, perm os.FileMode) error {
+	s.lck.Lock()
+	defer s.lck.Unlock()
+
+	return s.mkdirAllLocked(name, perm)
+}
+
+func (s *MemFS) mkdirAllLocked(name string, perm os.FileMode) error {
 	name = fs.Abs(name)
 
 	if name == fs.ROOT {
@@ -409,7 +432,7 @@ func (s *MemFS) MkdirAll(name string, perm os.FileMode) error {
 	folderPath := fs.Dir(name)
 	folder, found := s.getNode(folderPath)
 	if !found {
-		if err := s.MkdirAll(folderPath, perm); err != nil {
+		if err := s.mkdirAllLocked(folderPath, perm); err != nil {
 			if !os.IsExist(err) {
 				return err
 			}
@@ -465,6 +488,9 @@ func (s *MemFS) ResolveHandle(fh []byte) (string, error) {
 	}
 
 	id := binary.BigEndian.Uint64(fh[:8])
+
+	s.lck.RLock()
+	defer s.lck.RUnlock()
 
 	rs, ok := s.root.findPath(id)
 	if !ok {

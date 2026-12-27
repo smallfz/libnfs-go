@@ -16,29 +16,14 @@ type Buffer struct {
 	data   []byte
 	cur    int
 	closed bool
-	lck    *sync.RWMutex
+	lck    sync.RWMutex
 }
 
 func NewBuffer(src []byte) *Buffer {
 	return &Buffer{data: src}
 }
 
-func (b *Buffer) init() {
-	if b.lck == nil {
-		b.lck = &sync.RWMutex{}
-	}
-
-	b.lck.Lock()
-	defer b.lck.Unlock()
-
-	if b.data == nil {
-		b.data = []byte{}
-		b.cur = 0
-	}
-}
-
 func (b *Buffer) Size() int64 {
-	b.init()
 	b.lck.RLock()
 	defer b.lck.RUnlock()
 	return int64(b.size())
@@ -52,14 +37,12 @@ func (b *Buffer) size() int {
 }
 
 func (b *Buffer) Bytes() []byte {
-	b.init()
 	b.lck.RLock()
 	defer b.lck.RUnlock()
 	return b.data[:]
 }
 
 func (b *Buffer) Seek(offset int64, whence int) (int64, error) {
-	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
@@ -100,7 +83,6 @@ func (b *Buffer) Write(dat []byte) (int, error) {
 		return 0, nil
 	}
 
-	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
@@ -130,7 +112,6 @@ func (b *Buffer) Read(dat []byte) (int, error) {
 		return 0, nil
 	}
 
-	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
@@ -155,7 +136,6 @@ func (b *Buffer) Read(dat []byte) (int, error) {
 }
 
 func (b *Buffer) Truncate() error {
-	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
@@ -178,7 +158,6 @@ func (b *Buffer) Truncate() error {
 }
 
 func (b *Buffer) Close() error {
-	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
