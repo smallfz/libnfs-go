@@ -222,6 +222,7 @@ func (s *UnixFS) OpenFile(name string, flag int, mode os.FileMode) (fs.File, err
 	{
 		i, err := f.Stat()
 		if err != nil {
+			f.Close()
 			return nil, err
 		}
 		s.inodes.Add(statFromInfo(i).Inode(), name)

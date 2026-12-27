@@ -57,6 +57,7 @@ func readDir(x nfs.RPCContext, args *nfs.READDIR4args) (*nfs.ResGenericRaw, erro
 		log.Warnf("vfs.Open(%s): %v", pathName, err)
 		return &nfs.ResGenericRaw{Status: nfs.NFS4ERR_NOENT}, nil
 	}
+	defer dir.Close()
 
 	children, err := dir.Readdir(-1)
 	if err != nil {

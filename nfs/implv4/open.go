@@ -254,6 +254,7 @@ func open(x nfs.RPCContext, args *nfs.OPEN4args) (*nfs.ResGenericRaw, error) {
 
 			fi, err := f.Stat()
 			if err != nil {
+				f.Close()
 				return resFailPerm, nil
 			}
 
