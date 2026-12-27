@@ -148,3 +148,14 @@ func TestWriteRejectsOverflowOffset(t *testing.T) {
 		t.Fatalf("status = %d, expects NFS4ERR_INVAL", res.Status)
 	}
 }
+
+func TestSetAttrRejectsMissingAttrs(t *testing.T) {
+	ctx, _ := newLimitsContext(t)
+	res, err := setAttr(ctx, &nfs.SETATTR4args{})
+	if err != nil {
+		t.Fatalf("setAttr: %v", err)
+	}
+	if res.Status != nfs.NFS4ERR_INVAL {
+		t.Fatalf("status = %d, expects NFS4ERR_INVAL", res.Status)
+	}
+}

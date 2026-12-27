@@ -10,6 +10,10 @@ import (
 )
 
 func setAttr(x nfs.RPCContext, args *nfs.SETATTR4args) (*nfs.SETATTR4res, error) {
+	if args == nil || args.Attrs == nil {
+		return &nfs.SETATTR4res{Status: nfs.NFS4ERR_INVAL}, nil
+	}
+
 	resFailNotSupp := &nfs.SETATTR4res{Status: nfs.NFS4ERR_ATTRNOTSUPP}
 	resFailPerm := &nfs.SETATTR4res{Status: nfs.NFS4ERR_PERM}
 
@@ -77,15 +81,13 @@ func setAttr(x nfs.RPCContext, args *nfs.SETATTR4args) (*nfs.SETATTR4res, error)
 		}
 	}
 	if decAttrs.Size != nil {
-		size := int64(*decAttrs.Size)
-
-		if _, err := f.Seek(size, io.SeekStart); err != nil {
-			log.Warnf("f.Seek(%d, %d): %v", size, io.SeekStart, err)
-		} else {
-			if err := f.Truncate(); err != nil {
-				log.Warnf("f.Truncate: %v", err)
-				return resFailPerm, nil
-			}
+		if _, err := f.Seek(int64(*decAttrs.Size), io.SeekStart); err != nil {
+			log.Warnf("f.Seek(%d, %d): %v", *decAttrs.Size, io.SeekStart, err)
+			return &nfs.SETATTR4res{Status: nfs.NFS4ERR_INVAL}, nil
+		}
+		if err := f.Truncate(); err != nil {
+			log.Warnf("f.Truncate: %v", err)
+			return &nfs.SETATTR4res{Status: nfs.NFS4ERR_FBIG}, nil
 		}
 	}
 	if decAttrs.Owner != "" || decAttrs.OwnerGroup != "" {
@@ -102,7 +104,7 @@ func setAttr(x nfs.RPCContext, args *nfs.SETATTR4args) (*nfs.SETATTR4res, error)
 
 		if err = vfs.Chown(pathName, uid, gid); err != nil {
 			log.Warnf("vfs.Chown(%s, %d, %d): %v", pathName, uid, gid, err)
-			return resFailPerm, err
+			return resFailPerm, nil
 		}
 	}
 
