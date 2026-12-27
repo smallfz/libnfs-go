@@ -7,13 +7,18 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"runtime/debug"
+	"time"
 
 	"github.com/smallfz/libnfs-go/log"
 	"github.com/smallfz/libnfs-go/nfs"
 	"github.com/smallfz/libnfs-go/xdr"
 )
 
-const maxRPCRecordSize = 16 << 20 // 16 MiB
+const (
+	maxRPCRecordSize = 16 << 20 // 16 MiB
+	sessionIOTimeout = 30 * time.Second
+)
 
 type SessionMux interface {
 	HandleProc(*nfs.RPCMsgCall) (int, error)
@@ -45,11 +50,17 @@ func (sess *Session) Conn() net.Conn {
 	return sess.conn
 }
 
-func (sess *Session) Start(ctx context.Context) error {
+func (sess *Session) Start(ctx context.Context) (err error) {
 	conn := sess.conn
 	defer func() {
 		conn.Close()
 		log.Debugf("Disconnected from %v.", conn.RemoteAddr())
+	}()
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("session panic: %v", r)
+			log.Errorf("session panic: %v\n%s", r, debug.Stack())
+		}
 	}()
 
 	backendSession := sess.backend.CreateSession(sess)
@@ -62,11 +73,18 @@ func (sess *Session) Start(ctx context.Context) error {
 	reader := xdr.NewReader(conn)
 
 	for {
+		// Idle connections may wait indefinitely for the next request, but
+		// once a fragment header arrives the rest of the record must be read
+		// promptly.
 		frag, err := reader.ReadUint32()
 		if err != nil {
 			if err == io.EOF {
 				return nil
 			}
+			return fmt.Errorf("ReadUint32(frag): %w", err)
+		}
+		if err := conn.SetReadDeadline(time.Now().Add(sessionIOTimeout)); err != nil {
+			return fmt.Errorf("SetReadDeadline: %w", err)
 		}
 
 		if frag&(1<<31) == 0 {
@@ -151,6 +169,9 @@ func (sess *Session) Start(ctx context.Context) error {
 			return errors.New("invalid rpc message: no suitable mux")
 		}
 
+		if err := conn.SetWriteDeadline(time.Now().Add(sessionIOTimeout)); err != nil {
+			return fmt.Errorf("SetWriteDeadline: %w", err)
+		}
 		if err := sess.sendResponse(buff.Bytes()); err != nil {
 			return fmt.Errorf("sendResponse: %v", err)
 		}
@@ -160,6 +181,10 @@ func (sess *Session) Start(ctx context.Context) error {
 			if _, err := io.Copy(io.Discard, record); err != nil {
 				return fmt.Errorf("discard unread record bytes: %w", err)
 			}
+		}
+
+		if err := conn.SetReadDeadline(time.Time{}); err != nil {
+			return fmt.Errorf("SetReadDeadline: %w", err)
 		}
 	}
 }

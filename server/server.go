@@ -45,6 +45,8 @@ import (
 	"github.com/smallfz/libnfs-go/nfs"
 )
 
+const maxConcurrentSessions = 1024
+
 type Server struct {
 	listener net.Listener
 	backend  nfs.Backend
@@ -71,16 +73,24 @@ func (s *Server) Serve() error {
 
 	log.Infof("Serving at %s ...", s.listener.Addr())
 
+	sessions := make(chan struct{}, maxConcurrentSessions)
 	for {
 		if conn, err := s.listener.Accept(); err != nil {
 			return fmt.Errorf("listener.Accept: %w", err)
 		} else {
-			go func() {
-				defer conn.Close()
-				if err := handleSession(ctx, s.backend, conn); err != nil {
-					log.Errorf("handleSession: %v", err)
-				}
-			}()
+			select {
+			case sessions <- struct{}{}:
+				go func() {
+					defer func() { <-sessions }()
+					defer conn.Close()
+					if err := handleSession(ctx, s.backend, conn); err != nil {
+						log.Errorf("handleSession: %v", err)
+					}
+				}()
+			default:
+				log.Warnf("rejecting connection from %v: too many sessions", conn.RemoteAddr())
+				conn.Close()
+			}
 		}
 	}
 }
