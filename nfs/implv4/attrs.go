@@ -514,6 +514,9 @@ type Attr struct {
 }
 
 func decodeFAttrs4(attr *nfs.FAttr4) (*Attr, error) {
+	if attr == nil {
+		return nil, fmt.Errorf("nil FAttr4")
+	}
 	decAttr := &Attr{}
 
 	idx := nfs.Bitmap4Decode(attr.Mask)

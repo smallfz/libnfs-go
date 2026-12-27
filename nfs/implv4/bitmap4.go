@@ -1,5 +1,7 @@
 package implv4
 
+import "github.com/smallfz/libnfs-go/nfs"
+
 func bitmap4Encode(x map[int]bool) []uint32 {
 	max := 0
 	for v := range x {
@@ -29,15 +31,5 @@ func bitmap4Encode(x map[int]bool) []uint32 {
 }
 
 func bitmap4Decode(nums []uint32) map[int]bool {
-	x := map[int]bool{}
-	if nums != nil {
-		for i, v := range nums {
-			for j := 31; j >= 0; j-- {
-				s := uint32(1) << j
-				n := 32*i + j
-				x[n] = s&v == s
-			}
-		}
-	}
-	return x
+	return nfs.Bitmap4Decode(nums)
 }
