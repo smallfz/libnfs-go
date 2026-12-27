@@ -405,3 +405,28 @@ func TestReaderReadAs_struct(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderRejectsOversizedLengths(t *testing.T) {
+	encodeLen := func(n uint32) *bytes.Buffer {
+		buf := bytes.NewBuffer(nil)
+		b := make([]byte, 4)
+		binary.BigEndian.PutUint32(b, n)
+		buf.Write(b)
+		return buf
+	}
+
+	var s string
+	if _, err := NewReader(encodeLen(MaxOpaqueLength + 1)).ReadAs(&s); err == nil {
+		t.Fatalf("ReadAs(string): expects error for oversized length")
+	}
+
+	var opaque []byte
+	if _, err := NewReader(encodeLen(MaxOpaqueLength + 1)).ReadAs(&opaque); err == nil {
+		t.Fatalf("ReadAs([]byte): expects error for oversized length")
+	}
+
+	var arr []uint32
+	if _, err := NewReader(encodeLen(MaxArrayLength + 1)).ReadAs(&arr); err == nil {
+		t.Fatalf("ReadAs([]uint32): expects error for oversized length")
+	}
+}

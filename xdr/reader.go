@@ -56,6 +56,17 @@ import (
 //
 // like var-length array with max size 1.
 
+const (
+	// MaxOpaqueLength bounds strings, byte slices and opaque data decoded from
+	// the wire. It prevents a malformed length prefix from forcing a huge
+	// allocation before the underlying reader has supplied the data.
+	MaxOpaqueLength = 16 << 20 // 16 MiB
+
+	// MaxArrayLength bounds the number of elements in a variable-length array
+	// decoded from the wire for the same reason.
+	MaxArrayLength = 1 << 20
+)
+
 type Reader struct {
 	r io.Reader
 }
@@ -69,6 +80,9 @@ func (r *Reader) Debugf(t string, args ...interface{}) {
 }
 
 func (r *Reader) ReadBytes(size int) ([]byte, error) {
+	if size < 0 || size > MaxOpaqueLength {
+		return nil, fmt.Errorf("xdr: invalid byte length: %d", size)
+	}
 	buf := make([]byte, size)
 	if _, err := io.ReadFull(r.r, buf); err != nil {
 		return nil, err
@@ -234,11 +248,17 @@ func (r *Reader) ReadValue(v reflect.Value) (int, error) {
 			sizeConsumed += 4
 		}
 
-		arrLen := int(arrLen32)
 		vtyp := v.Elem().Type()
 
 		// Special case: []byte
 		if vtyp.Elem().Kind() == reflect.Uint8 {
+			if arrLen32 > MaxOpaqueLength {
+				return sizeConsumed, fmt.Errorf(
+					"xdr: opaque length %d exceeds limit %d",
+					arrLen32, MaxOpaqueLength,
+				)
+			}
+			arrLen := int(arrLen32)
 			padLen := Pad(arrLen)
 			r.Debugf(
 				"[]byte: len=%d, len-with-pad=%d",
@@ -253,6 +273,14 @@ func (r *Reader) ReadValue(v reflect.Value) (int, error) {
 			v.Elem().SetBytes(dat)
 			return sizeConsumed, nil
 		}
+
+		if arrLen32 > MaxArrayLength {
+			return sizeConsumed, fmt.Errorf(
+				"xdr: array length %d exceeds limit %d",
+				arrLen32, MaxArrayLength,
+			)
+		}
+		arrLen := int(arrLen32)
 
 		varr := reflect.MakeSlice(vtyp, arrLen, arrLen)
 		for i := 0; i < arrLen; i++ {
@@ -279,6 +307,12 @@ func (r *Reader) ReadValue(v reflect.Value) (int, error) {
 			sizeConsumed += 4
 		}
 
+		if sLen32 > MaxOpaqueLength {
+			return sizeConsumed, fmt.Errorf(
+				"xdr: string length %d exceeds limit %d",
+				sLen32, MaxOpaqueLength,
+			)
+		}
 		sLen := int(sLen32)
 		padLen := Pad(sLen)
 

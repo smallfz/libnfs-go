@@ -13,6 +13,8 @@ import (
 	"github.com/smallfz/libnfs-go/xdr"
 )
 
+const maxRPCRecordSize = 16 << 20 // 16 MiB
+
 type SessionMux interface {
 	HandleProc(*nfs.RPCMsgCall) (int, error)
 }
@@ -71,14 +73,25 @@ func (sess *Session) Start(ctx context.Context) error {
 			return errors.New("(!)ignored: fragmented request")
 		}
 
-		headerSize := (frag << 1) >> 1
-		restSize := int(headerSize)
+		headerSize := frag & ((1 << 31) - 1)
+		if headerSize == 0 {
+			return errors.New("empty rpc record")
+		}
+		if headerSize > maxRPCRecordSize {
+			return fmt.Errorf(
+				"rpc record too large: %d bytes (limit %d)",
+				headerSize, maxRPCRecordSize,
+			)
+		}
+
+		// Restrict decoding to the current RPC record so that malformed
+		// lengths cannot consume bytes belonging to the next request.
+		record := &io.LimitedReader{R: conn, N: int64(headerSize)}
+		recordReader := xdr.NewReader(record)
 
 		header := &nfs.RPCMsgCall{}
-		if size, err := reader.ReadAs(header); err != nil {
+		if _, err := recordReader.ReadAs(header); err != nil {
 			return fmt.Errorf("ReadAs(%T): %v", header, err)
-		} else {
-			restSize -= size
 		}
 
 		if header.MsgType != nfs.RPC_CALL {
@@ -95,7 +108,7 @@ func (sess *Session) Start(ctx context.Context) error {
 		switch header.Vers {
 		case 4:
 			mux = &Muxv4{
-				reader: reader,
+				reader: recordReader,
 				writer: writer,
 				auth:   auth,
 				fs:     vfs,
@@ -104,7 +117,7 @@ func (sess *Session) Start(ctx context.Context) error {
 
 		case 3:
 			mux = &Mux{
-				reader: reader,
+				reader: recordReader,
 				writer: writer,
 				auth:   auth,
 				fs:     vfs,
@@ -131,10 +144,8 @@ func (sess *Session) Start(ctx context.Context) error {
 		}
 
 		if mux != nil {
-			if size, err := mux.HandleProc(header); err != nil {
+			if _, err := mux.HandleProc(header); err != nil {
 				return fmt.Errorf("mux.HandlerProc(%d): %v", header.Proc, err)
-			} else {
-				restSize -= size
 			}
 		} else {
 			return errors.New("invalid rpc message: no suitable mux")
@@ -144,12 +155,10 @@ func (sess *Session) Start(ctx context.Context) error {
 			return fmt.Errorf("sendResponse: %v", err)
 		}
 
-		if restSize > 0 {
-			log.Warnf("%d bytes unread.", restSize)
-			if _, err := reader.ReadBytes(restSize); err != nil {
-				if err == io.EOF {
-					return nil
-				}
+		if record.N > 0 {
+			log.Warnf("%d bytes unread.", record.N)
+			if _, err := io.Copy(io.Discard, record); err != nil {
+				return fmt.Errorf("discard unread record bytes: %w", err)
 			}
 		}
 	}
