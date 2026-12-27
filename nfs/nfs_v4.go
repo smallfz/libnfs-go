@@ -1,10 +1,12 @@
 package nfs
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"syscall"
 )
 
 const (
@@ -91,7 +93,30 @@ func NFS4err(err error) uint32 {
 		return NFS4ERR_IO
 	}
 
-	// Handle syscall errors
+	// Handle syscall errors before os.IsExist/IsNotExist: some platforms map
+	// errors such as ENOTEMPTY to generic existence checks.
+	switch {
+	case errors.Is(err, syscall.ENOTEMPTY):
+		return NFS4ERR_NOTEMPTY
+	case errors.Is(err, syscall.ENOTDIR):
+		return NFS4ERR_NOTDIR
+	case errors.Is(err, syscall.EISDIR):
+		return NFS4ERR_ISDIR
+	case errors.Is(err, syscall.EXDEV):
+		return NFS4ERR_XDEV
+	case errors.Is(err, syscall.EFBIG):
+		return NFS4ERR_FBIG
+	case errors.Is(err, syscall.ENOSPC):
+		return NFS4ERR_NOSPC
+	case errors.Is(err, syscall.EROFS):
+		return NFS4ERR_ROFS
+	case errors.Is(err, syscall.EMLINK):
+		return NFS4ERR_MLINK
+	case errors.Is(err, syscall.ENAMETOOLONG):
+		return NFS4ERR_NAMETOOLONG
+	case errors.Is(err, syscall.EINVAL):
+		return NFS4ERR_INVAL
+	}
 
 	if os.IsNotExist(err) {
 		return NFS4ERR_NOENT
@@ -105,7 +130,6 @@ func NFS4err(err error) uint32 {
 		return NFS4ERR_PERM
 	}
 
-	// os.LinkError
 	return NFS4ERR_PERM
 }
 
