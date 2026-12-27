@@ -205,27 +205,43 @@ func (s *MemFS) findNodes(prefix string) []*memFsNode {
 	return rs
 }
 
-func (s *MemFS) writeNode(n *memFsNode, dat []byte) {
-	s.lck.Lock()
-	defer s.lck.Unlock()
-
-	log.Warnf("%T.writeNode(%s, %d bytes)", s, n.name, len(dat))
-	src := bytes.NewReader(dat)
-	src.Seek(0, io.SeekStart)
+// readNodeDataLocked returns the current data for n. Caller must hold s.lck.
+func (s *MemFS) readNodeDataLocked(n *memFsNode) []byte {
+	if n == nil || n.nodeId == 0 {
+		return nil
+	}
 	dn := s.store.Get(n.nodeId)
 	if dn == nil {
-		nodeId, err := s.store.Create(src)
-		if err != nil {
-			return
-		}
-		n.nodeId = nodeId
-	} else {
-		s.store.Update(n.nodeId, src)
+		return nil
 	}
-	n.aTime = time.Now()
-	n.mTime = time.Now()
-	n.cTime = time.Now()
-	n.size = int64(s.store.Size(n.nodeId))
+	data, err := io.ReadAll(dn.Reader())
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+// writeNodeDataLocked replaces the contents of n with data. Caller must hold s.lck.
+func (s *MemFS) writeNodeDataLocked(n *memFsNode, data []byte) error {
+	src := bytes.NewReader(data)
+	if n.nodeId == 0 || s.store.Get(n.nodeId) == nil {
+		id, err := s.store.Create(src)
+		if err != nil {
+			return err
+		}
+		n.nodeId = id
+	} else {
+		if _, err := s.store.Update(n.nodeId, src); err != nil {
+			return err
+		}
+	}
+
+	now := time.Now()
+	n.aTime = now
+	n.mTime = now
+	n.cTime = now
+	n.size = int64(len(data))
+	return nil
 }
 
 func (s *MemFS) SetCreds(creds fs.Creds) {}
@@ -272,12 +288,9 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 		log.Printf("MemFS.OpenFile: new file(name=%s) created.", baseName)
 
 		flags := &fileOpenFlags{
-			trunc:  false,
 			append: (flag & os.O_APPEND) > 0,
 		}
-		return newMemFile(s, n, flags, func(changed bool, dat []byte) {
-			s.writeNode(n, dat)
-		}), nil
+		return newMemFile(s, n, flags), nil
 
 	}
 
@@ -298,18 +311,21 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 	log.Printf("  O_TRUNC: %v", os.O_TRUNC&flag)
 
 	trunc := (flag & os.O_TRUNC) > 0
+	if trunc {
+		if n.nodeId != 0 || n.size != 0 {
+			if err := s.writeNodeDataLocked(n, nil); err != nil {
+				return nil, err
+			}
+		} else {
+			n.size = 0
+		}
+	}
 
 	flags := &fileOpenFlags{
-		trunc:  trunc,
 		append: (flag & os.O_APPEND) > 0,
 	}
 
-	return newMemFile(s, n, flags, func(changed bool, dat []byte) {
-		if !writing || !changed {
-			return
-		}
-		s.writeNode(n, dat)
-	}), nil
+	return newMemFile(s, n, flags), nil
 }
 
 func (s *MemFS) Stat(name string) (fs.FileInfo, error) {
