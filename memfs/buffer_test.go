@@ -158,3 +158,16 @@ func TestBufferTruncate(t *testing.T) {
 		t.Fatalf("grow: prefix changed to %q", got)
 	}
 }
+
+func TestBufferRejectsHugeFile(t *testing.T) {
+	buff := NewBuffer(nil)
+	if _, err := buff.Seek(MaxFileSize+1, io.SeekStart); err != nil {
+		t.Fatalf("Seek: %v", err)
+	}
+	if _, err := buff.Write([]byte("x")); err == nil {
+		t.Fatalf("Write: expects error when file exceeds MaxFileSize")
+	}
+	if err := buff.Truncate(); err == nil {
+		t.Fatalf("Truncate: expects error when file exceeds MaxFileSize")
+	}
+}

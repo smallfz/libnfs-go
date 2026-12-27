@@ -103,7 +103,9 @@ func (f *memFile) Seek(offset int64, whence int) (int64, error) {
 
 func (f *memFile) Truncate() error {
 	log.Printf("memFile.Truncate()")
-	f.buff.Truncate()
+	if err := f.buff.Truncate(); err != nil {
+		return err
+	}
 	f.n.size = int64(f.buff.size())
 	log.Printf("  -- size after: %d", f.buff.size())
 	return nil

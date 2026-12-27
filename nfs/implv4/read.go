@@ -3,12 +3,22 @@ package implv4
 import (
 	"bytes"
 	"io"
+	"math"
 
 	"github.com/smallfz/libnfs-go/log"
 	"github.com/smallfz/libnfs-go/nfs"
 )
 
 func read(x nfs.RPCContext, args *nfs.READ4args) (*nfs.READ4res, error) {
+	if args == nil || args.Offset > math.MaxInt64 {
+		return &nfs.READ4res{Status: nfs.NFS4ERR_INVAL}, nil
+	}
+
+	count := args.Count
+	if maxRead := x.GetFS().Attributes().MaxRead; maxRead > 0 && uint64(count) > maxRead {
+		count = uint32(maxRead)
+	}
+
 	// stat := x.Stat()
 	// vfs := x.GetFS()
 
@@ -37,7 +47,7 @@ func read(x nfs.RPCContext, args *nfs.READ4args) (*nfs.READ4res, error) {
 
 	// log.Printf("  read(offset = %d, count = %d):", args.Offset, args.Count)
 
-	cnt := int64(args.Count)
+	cnt := int64(count)
 	eof := false
 
 	buff := bytes.NewBuffer([]byte{})

@@ -3,12 +3,25 @@ package implv4
 import (
 	"bytes"
 	"io"
+	"math"
 
 	"github.com/smallfz/libnfs-go/log"
 	"github.com/smallfz/libnfs-go/nfs"
 )
 
 func write(x nfs.RPCContext, args *nfs.WRITE4args) (*nfs.WRITE4res, error) {
+	if args == nil || args.Offset > math.MaxInt64 {
+		return &nfs.WRITE4res{Status: nfs.NFS4ERR_INVAL}, nil
+	}
+
+	data := args.Data
+	if maxWrite := x.GetFS().Attributes().MaxWrite; maxWrite > 0 && uint64(len(data)) > maxWrite {
+		data = data[:int(maxWrite)]
+	}
+	if args.Offset > uint64(math.MaxInt64)-uint64(len(data)) {
+		return &nfs.WRITE4res{Status: nfs.NFS4ERR_INVAL}, nil
+	}
+
 	// stat := x.Stat()
 	// vfs := x.GetFS()
 
@@ -38,9 +51,9 @@ func write(x nfs.RPCContext, args *nfs.WRITE4args) (*nfs.WRITE4res, error) {
 	}
 
 	sizeWrote := uint32(0)
-	if args.Data != nil && len(args.Data) > 0 {
-		buff := bytes.NewReader(args.Data)
-		size, err := io.CopyN(f, buff, int64(len(args.Data)))
+	if len(data) > 0 {
+		buff := bytes.NewReader(data)
+		size, err := io.CopyN(f, buff, int64(len(data)))
 		if err != nil {
 			log.Warnf("io.CopyN(): %v", err)
 			return &nfs.WRITE4res{Status: nfs.NFS4ERR_PERM}, nil

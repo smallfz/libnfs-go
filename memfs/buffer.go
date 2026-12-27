@@ -2,10 +2,15 @@ package memfs
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
 )
+
+// MaxFileSize bounds the size of a file held in memory. It prevents a single
+// request with a huge offset or size from exhausting the server's memory.
+const MaxFileSize = 256 << 20 // 256 MiB
 
 type Buffer struct {
 	data   []byte
@@ -103,6 +108,10 @@ func (b *Buffer) Write(dat []byte) (int, error) {
 		return 0, io.EOF
 	}
 
+	if b.cur < 0 || b.cur > MaxFileSize-len(dat) {
+		return 0, fmt.Errorf("memfs: file too large")
+	}
+
 	// extend
 	extend := b.cur + len(dat) - b.size()
 	if extend > 0 {
@@ -145,22 +154,27 @@ func (b *Buffer) Read(dat []byte) (int, error) {
 	return count, nil
 }
 
-func (b *Buffer) Truncate() {
+func (b *Buffer) Truncate() error {
 	b.init()
 	b.lck.Lock()
 	defer b.lck.Unlock()
 
 	if b.closed {
-		return
+		return nil
+	}
+
+	if b.cur > MaxFileSize {
+		return fmt.Errorf("memfs: file too large")
 	}
 
 	if b.cur > len(b.data) {
 		// Growing the file fills the hole with zero bytes.
 		b.data = append(b.data, make([]byte, b.cur-len(b.data))...)
-		return
+		return nil
 	}
 
 	b.data = b.data[:b.cur]
+	return nil
 }
 
 func (b *Buffer) Close() error {
