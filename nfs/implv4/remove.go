@@ -13,6 +13,10 @@ func remove(x nfs.RPCContext, args *nfs.REMOVE4args) (*nfs.REMOVE4res, error) {
 	stat := x.Stat()
 	vfs := x.GetFS()
 
+	if status := validateName(vfs, args.Target); status != nfs.NFS4_OK {
+		return &nfs.REMOVE4res{Status: status}, nil
+	}
+
 	fh := stat.CurrentHandle()
 	folder, err := vfs.ResolveHandle(fh)
 	if err != nil {

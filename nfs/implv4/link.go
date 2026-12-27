@@ -16,6 +16,10 @@ func link(x nfs.RPCContext, args *nfs.LINK4args) (*nfs.LINK4res, error) {
 	stat := x.Stat()
 	vfs := x.GetFS()
 
+	if status := validateName(vfs, args.NewName); status != nfs.NFS4_OK {
+		return &nfs.LINK4res{Status: status}, nil
+	}
+
 	//
 	// Check source stored by previous SAVE_FH call.
 	//

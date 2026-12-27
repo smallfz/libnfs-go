@@ -76,6 +76,10 @@ func create(x nfs.RPCContext, args *nfs.CREATE4args) (*nfs.CREATE4res, error) {
 	// cwd := x.Stat().Cwd()
 	vfs := x.GetFS()
 
+	if status := validateName(vfs, args.ObjName); status != nfs.NFS4_OK {
+		return &nfs.CREATE4res{Status: status}, nil
+	}
+
 	fh := x.Stat().CurrentHandle()
 	cwd, err := vfs.ResolveHandle(fh)
 	if err != nil {

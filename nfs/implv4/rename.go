@@ -16,6 +16,12 @@ func rename(x nfs.RPCContext, args *nfs.RENAME4args) (*nfs.RENAME4res, error) {
 	stat := x.Stat()
 	vfs := x.GetFS()
 
+	for _, name := range []string{args.OldName, args.NewName} {
+		if status := validateName(vfs, name); status != nfs.NFS4_OK {
+			return &nfs.RENAME4res{Status: status}, nil
+		}
+	}
+
 	fh := stat.CurrentHandle()
 
 	//

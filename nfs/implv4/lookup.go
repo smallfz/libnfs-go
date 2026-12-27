@@ -10,14 +10,12 @@ import (
 func lookup(x nfs.RPCContext, args *nfs.LOOKUP4args) (*nfs.LOOKUP4res, error) {
 	// log.Debugf("lookup obj: '%s'", args.ObjName)
 
-	if len(args.ObjName) <= 0 {
-		return &nfs.LOOKUP4res{
-			Status: nfs.NFS4ERR_INVAL,
-		}, nil
-	}
-
 	stat := x.Stat()
 	vfs := x.GetFS()
+
+	if status := validateName(vfs, args.ObjName); status != nfs.NFS4_OK {
+		return &nfs.LOOKUP4res{Status: status}, nil
+	}
 
 	fh4 := stat.CurrentHandle()
 	folder, err := vfs.ResolveHandle(fh4)

@@ -190,6 +190,12 @@ func open(x nfs.RPCContext, args *nfs.OPEN4args) (*nfs.ResGenericRaw, error) {
 	stat := x.Stat()
 	vfs := x.GetFS()
 
+	if args.Claim != nil && args.Claim.Claim == nfs.CLAIM_NULL {
+		if status := validateName(vfs, args.Claim.File); status != nfs.NFS4_OK {
+			return &nfs.ResGenericRaw{Status: status}, nil
+		}
+	}
+
 	cwd, err := vfs.ResolveHandle(stat.CurrentHandle())
 	if err != nil {
 		return &nfs.ResGenericRaw{Status: nfs.NFS4ERR_PERM}, nil
