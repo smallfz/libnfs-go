@@ -262,6 +262,22 @@ func Compound(h *nfs.RPCMsgCall, ctx nfs.RPCContext) (int, error) {
 		return 0, err
 	}
 
+	if minorVer != 0 {
+		// RFC 7530 section 15.2.4: unsupported minor versions return
+		// NFS4ERR_MINOR_VERS_MISMATCH with an empty result array.
+		log.Warnf("unsupported NFSv4 minor version: %d", minorVer)
+		if _, err := w.WriteUint32(nfs.NFS4ERR_MINOR_VERS_MISMATCH); err != nil {
+			return sizeConsumed, err
+		}
+		if _, err := w.WriteAny(tag); err != nil {
+			return sizeConsumed, err
+		}
+		if _, err := w.WriteUint32(0); err != nil {
+			return sizeConsumed, err
+		}
+		return sizeConsumed, nil
+	}
+
 	// ---- proc ----
 
 	log.Debugf("---------- compound proc (%d ops) ----------", opsCnt)

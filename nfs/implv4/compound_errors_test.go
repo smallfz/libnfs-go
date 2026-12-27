@@ -192,3 +192,17 @@ func TestCompoundStopsAfterFailedOperation(t *testing.T) {
 		t.Fatalf("result 1 = %+v, expects lookup/NFS4ERR_NOENT", results[1])
 	}
 }
+
+func TestCompoundRejectsUnsupportedMinorVersion(t *testing.T) {
+	reader := callCompoundWithOps(t, 1, opnum(nfs.OP4_PUTROOTFH))
+	status, tag, results := readCompoundReply(t, reader)
+	if status != nfs.NFS4ERR_MINOR_VERS_MISMATCH {
+		t.Fatalf("compound status = %d, expects %d", status, nfs.NFS4ERR_MINOR_VERS_MISMATCH)
+	}
+	if tag != "" {
+		t.Fatalf("tag = %q, expects empty", tag)
+	}
+	if len(results) != 0 {
+		t.Fatalf("results count = %d, expects 0", len(results))
+	}
+}
