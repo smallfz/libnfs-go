@@ -35,6 +35,13 @@ func opnum(op uint32) compoundOpBuilder {
 	}
 }
 
+func lookupOp(name string) compoundOpBuilder {
+	return func(w *xdr.Writer) {
+		w.WriteUint32(nfs.OP4_LOOKUP)
+		w.WriteAny(name)
+	}
+}
+
 func callCompoundWithOps(t *testing.T, minor uint32, ops ...compoundOpBuilder) *xdr.Reader {
 	t.Helper()
 
@@ -164,4 +171,24 @@ func TestCompoundUnhandledOperation(t *testing.T) {
 			t.Fatalf("result 1 = %+v, expects illegal/NFS4ERR_OP_ILLEGAL", results[1])
 		}
 	})
+}
+
+func TestCompoundStopsAfterFailedOperation(t *testing.T) {
+	reader := callCompoundWithOps(
+		t,
+		0,
+		opnum(nfs.OP4_PUTROOTFH),
+		lookupOp("does-not-exist"),
+		opnum(nfs.OP4_PUTROOTFH),
+	)
+	status, _, results := readCompoundReply(t, reader)
+	if status != nfs.NFS4ERR_NOENT {
+		t.Fatalf("compound status = %d, expects %d", status, nfs.NFS4ERR_NOENT)
+	}
+	if len(results) != 2 {
+		t.Fatalf("results count = %d, expects 2", len(results))
+	}
+	if results[1].op != nfs.OP4_LOOKUP || results[1].status != nfs.NFS4ERR_NOENT {
+		t.Fatalf("result 1 = %+v, expects lookup/NFS4ERR_NOENT", results[1])
+	}
 }

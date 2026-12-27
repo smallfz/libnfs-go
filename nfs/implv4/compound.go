@@ -771,6 +771,12 @@ procLoop:
 			// so far are still returned.
 			break procLoop
 		}
+
+		// RFC 7530 section 15.2.4: stop executing the compound as soon as an
+		// operation does not complete with NFS4_OK.
+		if n := len(rsStatusList); n > 0 && rsStatusList[n-1] != nfs.NFS4_OK {
+			break procLoop
+		}
 	}
 
 	lastStatus := nfs.NFS4_OK
