@@ -236,7 +236,8 @@ func Compound(h *nfs.RPCMsgCall, ctx nfs.RPCContext) (int, error) {
 			case nfs.OP4_READLINK:
 			default:
 				log.Warnf("op not handled: %d.", opnum4)
-				w.WriteUint32(nfs.NFS4ERR_OP_ILLEGAL)
+				// The reply has already been written; stop consuming the
+				// remaining operations. The session drains unread bytes.
 				return sizeConsumed, nil
 			}
 		}
@@ -269,6 +270,7 @@ func Compound(h *nfs.RPCMsgCall, ctx nfs.RPCContext) (int, error) {
 	rsOpList := []uint32{}
 	rsList := []interface{}{}
 
+procLoop:
 	for i := uint32(0); i < opsCnt; i++ {
 		opnum4 := uint32(0)
 		if size, err := r.ReadAs(&opnum4); err != nil {
@@ -749,8 +751,25 @@ func Compound(h *nfs.RPCMsgCall, ctx nfs.RPCContext) (int, error) {
 
 		default:
 			log.Warnf("op not handled: %d.", opnum4)
-			w.WriteUint32(nfs.NFS4ERR_OP_ILLEGAL)
-			return sizeConsumed, nil
+
+			// RFC 7530 section 15.2: an operation that is part of the
+			// protocol but not implemented fails with NFS4ERR_NOTSUPP.
+			// NFS4ERR_OP_ILLEGAL is only for an opnum outside the protocol,
+			// and is reported against OP4_ILLEGAL rather than the received
+			// opnum.
+			resOp, status := opnum4, nfs.NFS4ERR_NOTSUPP
+			if opnum4 < nfs.OP4_ACCESS || opnum4 > nfs.OP4_RELEASE_LOCKOWNER {
+				resOp, status = nfs.OP4_ILLEGAL, nfs.NFS4ERR_OP_ILLEGAL
+			}
+
+			rsOpList = append(rsOpList, resOp)
+			rsStatusList = append(rsStatusList, status)
+			rsList = append(rsList, &nfs.ResGenericRaw{Status: status})
+
+			// The args of an unhandled op are still in the stream, so no later
+			// op of this compound can be parsed. Stop here; results collected
+			// so far are still returned.
+			break procLoop
 		}
 	}
 
