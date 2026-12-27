@@ -12,7 +12,7 @@ import (
 type openedFile struct {
 	f              fs.File
 	pathName       string
-	lastAccessTime *time.Time
+	lastAccessTime time.Time
 }
 
 func (f *openedFile) File() fs.File {
@@ -36,6 +36,9 @@ type Stat struct {
 }
 
 func (t *Stat) SetCurrentHandle(fh nfs.FileHandle4) {
+	t.lck.Lock()
+	defer t.lck.Unlock()
+
 	t.current = fh
 }
 
@@ -90,6 +93,9 @@ func (t *Stat) SetClientId(clientId uint64) {
 }
 
 func (t *Stat) ClientId() (uint64, bool) {
+	t.lck.RLock()
+	defer t.lck.RUnlock()
+
 	return t.clientId, t.clientId > 0
 }
 
@@ -113,17 +119,18 @@ func (t *Stat) AddOpenedFile(pathName string, f fs.File) uint32 {
 	t.openedFiles[seqId] = &openedFile{
 		pathName:       pathName,
 		f:              f,
-		lastAccessTime: &now,
+		lastAccessTime: now,
 	}
 	return seqId
 }
 
 func (t *Stat) GetOpenedFile(seqId uint32) fs.FileOpenState {
-	t.lck.RLock()
-	defer t.lck.RUnlock()
+	t.lck.Lock()
+	defer t.lck.Unlock()
 
 	if t.openedFiles != nil {
 		if of, found := t.openedFiles[seqId]; found {
+			of.lastAccessTime = time.Now()
 			return of
 		}
 	}
