@@ -285,8 +285,6 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 			return nil, err
 		}
 
-		log.Printf("MemFS.OpenFile: new file(name=%s) created.", baseName)
-
 		flags := &fileOpenFlags{
 			append: (flag & os.O_APPEND) > 0,
 		}
@@ -299,16 +297,6 @@ func (s *MemFS) OpenFile(name string, flag int, perm os.FileMode) (fs.File, erro
 	if writing && !overwrite {
 		return nil, os.ErrExist
 	}
-
-	log.Printf("MemFS.OpenFile: flag = %v", flag)
-	log.Printf("  O_RDONLY: %v", os.O_RDONLY&flag)
-	log.Printf("  O_WRONLY: %v", os.O_WRONLY&flag)
-	log.Printf("  O_RDWR: %v", os.O_RDWR&flag)
-	log.Printf("  O_APPEND: %v", os.O_APPEND&flag)
-	log.Printf("  O_CREATE: %v", os.O_CREATE&flag)
-	log.Printf("  O_EXCL: %v", os.O_EXCL&flag)
-	log.Printf("  O_SYNC: %v", os.O_SYNC&flag)
-	log.Printf("  O_TRUNC: %v", os.O_TRUNC&flag)
 
 	trunc := (flag & os.O_TRUNC) > 0
 	if trunc {
