@@ -460,12 +460,11 @@ func (s *MemFS) GetRootHandle() []byte {
 
 // ResolveHandle resolves a file-handle(eg. nfs_fh4) to a full path name.
 func (s *MemFS) ResolveHandle(fh []byte) (string, error) {
-	var id uint64
-	if len(fh) <= 8 {
-		id = binary.BigEndian.Uint64(fh)
-	} else {
-		id = binary.BigEndian.Uint64(fh[:8])
+	if len(fh) < 8 {
+		return "", os.ErrNotExist
 	}
+
+	id := binary.BigEndian.Uint64(fh[:8])
 
 	rs, ok := s.root.findPath(id)
 	if !ok {
