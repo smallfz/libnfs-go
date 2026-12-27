@@ -246,6 +246,17 @@ func newFAttr4(mask []uint32, valsb64 string) *nfs.FAttr4 {
 	return a
 }
 
+func ownerGroupStrings(fi fs.FileInfo) (string, string) {
+	var uid, gid uint32
+	if v, ok := fi.(interface{ Uid() uint32 }); ok {
+		uid = v.Uid()
+	}
+	if v, ok := fi.(interface{ Gid() uint32 }); ok {
+		gid = v.Gid()
+	}
+	return strconv.FormatUint(uint64(uid), 10), strconv.FormatUint(uint64(gid), 10)
+}
+
 func fileInfoToAttrs(vfs fs.FS, pathName string, fi fs.FileInfo, attrsRequest map[int]bool) *nfs.FAttr4 {
 	idxSupport := map[int]bool{}
 	for _, a := range attrsSupported {
@@ -418,10 +429,12 @@ func fileInfoToAttrs(vfs fs.FS, pathName string, fi fs.FileInfo, attrsRequest ma
 			writeAny(a, n, 4)
 
 		case A_owner:
-			writeAny(a, "0", 4+1+xdr.Pad(1))
+			owner, _ := ownerGroupStrings(fi)
+			writeAny(a, owner, 4+len(owner)+xdr.Pad(len(owner)))
 
 		case A_owner_group:
-			writeAny(a, "0", 4+1+xdr.Pad(1))
+			_, group := ownerGroupStrings(fi)
+			writeAny(a, group, 4+len(group)+xdr.Pad(len(group)))
 
 		case A_rawdev:
 			v := &nfs.Specdata4{ /* uint32, uint32 */ }

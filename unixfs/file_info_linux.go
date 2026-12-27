@@ -20,3 +20,11 @@ func (fi FileInfo) NumLinks() int {
 func (fi FileInfo) Inode() uint64 {
 	return fi.FileInfo.Sys().(*syscall.Stat_t).Ino
 }
+
+func (fi FileInfo) Uid() uint32 {
+	return fi.FileInfo.Sys().(*syscall.Stat_t).Uid
+}
+
+func (fi FileInfo) Gid() uint32 {
+	return fi.FileInfo.Sys().(*syscall.Stat_t).Gid
+}

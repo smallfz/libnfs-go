@@ -2,9 +2,12 @@ package implv4
 
 import (
 	"encoding/json"
+	"io"
+	"os"
 	"testing"
 
 	"github.com/smallfz/libnfs-go/log"
+	"github.com/smallfz/libnfs-go/memfs"
 )
 
 func TestFAttr4Decoding(t *testing.T) {
@@ -38,5 +41,37 @@ func TestFAttr4Decoding(t *testing.T) {
 			log.Println("aa1:")
 			log.Println(string(dat))
 		}
+	}
+}
+
+func TestFileInfoToAttrsOwnerGroup(t *testing.T) {
+	vfs := memfs.NewMemFS()
+	f, err := vfs.OpenFile("/owned", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatalf("OpenFile: %v", err)
+	}
+	if _, err := io.WriteString(f, "x"); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := vfs.Chown("/owned", 1234, 5678); err != nil {
+		t.Fatalf("Chown: %v", err)
+	}
+	fi, err := vfs.Stat("/owned")
+	if err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	a := fileInfoToAttrs(vfs, "/owned", fi, map[int]bool{
+		A_owner:       true,
+		A_owner_group: true,
+	})
+	dec, err := decodeFAttrs4(a)
+	if err != nil {
+		t.Fatalf("decodeFAttrs4: %v", err)
+	}
+	if dec.Owner != "1234" || dec.OwnerGroup != "5678" {
+		t.Fatalf("owner/group = %q/%q, expects 1234/5678", dec.Owner, dec.OwnerGroup)
 	}
 }
