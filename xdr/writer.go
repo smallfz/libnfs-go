@@ -138,10 +138,6 @@ func (w *Writer) WriteValue(v reflect.Value) (int, error) {
 		return sizeSent, nil
 
 	case reflect.Slice:
-		if v.IsNil() {
-			return 0, nil
-		}
-
 		vElTyp := vtyp.Elem()
 		cnt := v.Len()
 

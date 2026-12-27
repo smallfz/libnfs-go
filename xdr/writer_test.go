@@ -100,3 +100,27 @@ func TestWriter_Struct(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterNilSliceEncodesZeroLength(t *testing.T) {
+	buff := bytes.NewBuffer(nil)
+	writer := NewWriter(buff)
+	if size, err := writer.WriteAny([]byte(nil)); err != nil {
+		t.Fatalf("WriteAny([]byte(nil)): %v", err)
+	} else if size != 4 {
+		t.Fatalf("WriteAny([]byte(nil)): size = %d, expects 4", size)
+	}
+	if !bytes.Equal(buff.Bytes(), []byte{0, 0, 0, 0}) {
+		t.Fatalf("encoded bytes = %v, expects four zero bytes", buff.Bytes())
+	}
+
+	buff = bytes.NewBuffer(nil)
+	writer = NewWriter(buff)
+	if size, err := writer.WriteAny([]uint32(nil)); err != nil {
+		t.Fatalf("WriteAny([]uint32(nil)): %v", err)
+	} else if size != 4 {
+		t.Fatalf("WriteAny([]uint32(nil)): size = %d, expects 4", size)
+	}
+	if !bytes.Equal(buff.Bytes(), []byte{0, 0, 0, 0}) {
+		t.Fatalf("encoded bytes = %v, expects four zero bytes", buff.Bytes())
+	}
+}
