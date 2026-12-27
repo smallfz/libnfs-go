@@ -121,3 +121,40 @@ func TestBufferSeekingMultipleTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestBufferTruncate(t *testing.T) {
+	buff := NewBuffer([]byte("hello world"))
+	if _, err := buff.Seek(5, io.SeekStart); err != nil {
+		t.Fatalf("Seek: %v", err)
+	}
+	buff.Truncate()
+	if got := string(buff.Bytes()); got != "hello" {
+		t.Fatalf("shrink: got %q, expects %q", got, "hello")
+	}
+
+	buff = NewBuffer(nil)
+	if _, err := buff.Seek(100, io.SeekStart); err != nil {
+		t.Fatalf("Seek: %v", err)
+	}
+	buff.Truncate()
+	if got := len(buff.Bytes()); got != 100 {
+		t.Fatalf("grow from empty: got size %d, expects 100", got)
+	}
+	for i, b := range buff.Bytes() {
+		if b != 0 {
+			t.Fatalf("grow: byte %d = %d, expects 0", i, b)
+		}
+	}
+
+	buff = NewBuffer([]byte("hello world"))
+	if _, err := buff.Seek(20, io.SeekStart); err != nil {
+		t.Fatalf("Seek: %v", err)
+	}
+	buff.Truncate()
+	if got := len(buff.Bytes()); got != 20 {
+		t.Fatalf("grow: got size %d, expects 20", got)
+	}
+	if got := string(buff.Bytes()[:11]); got != "hello world" {
+		t.Fatalf("grow: prefix changed to %q", got)
+	}
+}

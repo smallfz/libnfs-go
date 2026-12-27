@@ -1,6 +1,7 @@
 package unixfs
 
 import (
+	"io"
 	"os"
 
 	"github.com/smallfz/libnfs-go/fs"
@@ -34,5 +35,9 @@ func (f *file) Stat() (fs.FileInfo, error) {
 }
 
 func (f *file) Truncate() error {
-	return f.File.Truncate(0)
+	offset, err := f.File.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	return f.File.Truncate(offset)
 }

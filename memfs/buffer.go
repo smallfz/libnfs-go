@@ -154,14 +154,13 @@ func (b *Buffer) Truncate() {
 		return
 	}
 
-	size := b.size()
-	if size <= 0 {
+	if b.cur > len(b.data) {
+		// Growing the file fills the hole with zero bytes.
+		b.data = append(b.data, make([]byte, b.cur-len(b.data))...)
 		return
 	}
 
-	if b.data != nil {
-		b.data = b.data[0:b.cur]
-	}
+	b.data = b.data[:b.cur]
 }
 
 func (b *Buffer) Close() error {
