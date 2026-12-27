@@ -138,7 +138,7 @@ func NewMemFS() *MemFS {
 			mTime: time.Now(),
 		},
 		attributes: fs.Attributes{
-			LinkSupport:     true,
+			LinkSupport:     false,   // unsupported
 			SymlinkSupport:  false,   // unsupported
 			ChownRestricted: false,   // allow chown in memfs
 			MaxName:         255,     // common value
@@ -544,17 +544,17 @@ func (s *MemFS) Chown(name string, uid, gid int) error {
 
 func (s *MemFS) Link(oldName, newName string) error {
 	log.Warn("TODO: memfs.Link not implemented")
-	return nil
+	return os.ErrPermission
 }
 
 func (s *MemFS) Symlink(oldName, newName string) error {
 	log.Warn("TODO: memfs.Symlink not implemented")
-	return nil
+	return os.ErrPermission
 }
 
 func (s *MemFS) Readlink(name string) (string, error) {
 	log.Warn("TODO: memfs.Readlink not implemented")
-	return name, nil
+	return "", os.ErrPermission
 }
 
 func (s *MemFS) Attributes() *fs.Attributes {
