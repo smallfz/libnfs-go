@@ -159,3 +159,19 @@ func TestSetAttrRejectsMissingAttrs(t *testing.T) {
 		t.Fatalf("status = %d, expects NFS4ERR_INVAL", res.Status)
 	}
 }
+
+func TestRemoveNonEmptyDirectoryReturnsNFS4Error(t *testing.T) {
+	ctx, vfs := newLimitsContext(t)
+	if err := vfs.MkdirAll("/dir/child", 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	ctx.stat.SetCurrentHandle(vfs.GetRootHandle())
+
+	res, err := remove(ctx, &nfs.REMOVE4args{Target: "dir"})
+	if err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if res.Status != nfs.NFS4ERR_NOTEMPTY {
+		t.Fatalf("status = %d, expects NFS4ERR_NOTEMPTY", res.Status)
+	}
+}
