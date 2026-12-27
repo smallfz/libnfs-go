@@ -3,7 +3,9 @@
 // Package server provides a server implementation of nfs v4.
 //
 //	import (
-//		"fmt"
+//		"github.com/smallfz/libnfs-go/auth"
+//		"github.com/smallfz/libnfs-go/backend"
+//		"github.com/smallfz/libnfs-go/fs"
 //		"github.com/smallfz/libnfs-go/log"
 //		"github.com/smallfz/libnfs-go/memfs"
 //		"github.com/smallfz/libnfs-go/server"
@@ -14,12 +16,12 @@
 //		mfs := memfs.NewMemFS()
 //		backend := backend.New(func() fs.FS { return mfs }, auth.Null)
 //
-//		mfs.MkdirAll("/mount", os.FileMode(0755))
-//		mfs.MkdirAll("/test", os.FileMode(0755))
-//		mfs.MkdirAll("/test2", os.FileMode(0755))
-//		mfs.MkdirAll("/many", os.FileMode(0755))
+//		mfs.MkdirAll("/mount", 0o755)
+//		mfs.MkdirAll("/test", 0o755)
+//		mfs.MkdirAll("/test2", 0o755)
+//		mfs.MkdirAll("/many", 0o755)
 //
-//		perm := os.FileMode(0755)
+//		perm := os.FileMode(0o755)
 //		for i := 0; i < 256; i++ {
 //	     	mfs.MkdirAll(fmt.Sprintf("/many/sub-%d", i+1), perm)
 //		}
